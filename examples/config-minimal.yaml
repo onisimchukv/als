@@ -1,0 +1,23 @@
+# ASL Minimal Configuration
+# Minimal configuration for basic functionality
+# Save as ~/.asl/config.yaml
+
+general:
+  name: "Minimal ASL"
+  version: "1.0.0"
+  log_level: "INFO"
+
+environment:
+  python_version: "3.11"
+
+docker:
+  enabled: true
+
+secrets:
+  enabled: true
+
+cleanup:
+  enabled: true
+
+backup:
+  enabled: true

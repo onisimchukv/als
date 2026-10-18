@@ -1,0 +1,406 @@
+#!/bin/bash
+# ASL - Agentic Linux Setup
+# One-command setup for local agent development environments
+#
+# Usage: ./asl.sh [OPTIONS]
+#
+# Options:
+#   --install              Full installation
+#   --install --skip gpu   Skip GPU setup
+#   --install --skip docker Skip Docker setup
+#   --install --skip opt   Skip optimization
+#   --install --skip tools Skip dev tools
+#   --install --skip mcp   Skip MCP servers
+#   --install --with-agents Install agent frameworks
+#   --service enable       Enable llama.cpp systemd service
+#   --service start        Start llama.cpp service
+#   --service stop         Stop llama.cpp service
+#   --service status       Check service status
+#   --service disable      Disable llama.cpp service
+#   --secrets rotate       Rotate all secrets
+#   --secrets list         List stored secrets
+#   --secrets backup       Backup secrets
+#   --secrets restore      Restore from backup
+#   --cleanup              Run cleanup
+#   --status               Check installation status
+#   --uninstall            Remove everything
+#   --help                 Show this help message
+#
+# Example:
+#   ./asl.sh --install
+#   ./asl.sh --install --skip gpu --skip docker
+#   ./asl.sh --service enable
+#   ./asl.sh --secrets rotate
+#   ./asl.sh --cleanup
+
+set -euo pipefail
+
+# Script directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ASL_DIR="${SCRIPT_DIR}"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+
+# Version
+VERSION="1.0.0"
+
+# Default configuration
+DEFAULT_CONFIG="${ASL_DIR}/asl.conf"
+BACKUP_DIR="${ASL_DIR}/backups"
+
+# Logging
+LOG_FILE="${ASL_DIR}/asl.log"
+LOG_LEVEL="INFO"
+
+# Installation flags
+INSTALL_GPU=true
+INSTALL_DOCKER=true
+INSTALL_OPT=true
+INSTALL_TOOLS=true
+INSTALL_MCP=true
+INSTALL_AGENTS=false
+
+# Service configuration
+SERVICE_NAME="llama.cpp"
+SERVICE_ENABLED=false
+
+# Detection
+DISTRO=""
+PACKAGE_MANAGER=""
+HAS_GPU=false
+CUDA_VERSION=""
+
+# Initialize
+init() {
+    echo_banner
+    echo "[INFO] ASL v${VERSION} - Agentic Linux Setup"
+    echo "[INFO] Starting initialization..."
+    
+    # Detect distro
+    detect_distro
+    
+    # Check for existing config
+    if [ -f "$DEFAULT_CONFIG" ]; then
+        source "$DEFAULT_CONFIG"
+        echo "[INFO] Configuration loaded from $DEFAULT_CONFIG"
+    fi
+    
+    # Create backup directory
+    mkdir -p "$BACKUP_DIR"
+    
+    # Parse arguments
+    parse_arguments "$@"
+}
+
+echo_banner() {
+    echo ""
+    echo -e "${CYAN}╔═══════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║         ${GREEN}ASL${NC} - ${YELLOW}Agentic Linux Setup${NC}                          ║${NC}"
+    echo -e "${CYAN}║         One-command setup for agent development           ║${NC}"
+    echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+detect_distro() {
+    echo "[INFO] Detecting distribution..."
+    
+    if [ -f /etc/debian_version ]; then
+        DISTRO="debian"
+        if [ -f /etc/lsb-release ]; then
+            . /etc/lsb-release
+            if [ -n "$Ubuntu_VERSION" ]; then
+                DISTRO="ubuntu"
+            fi
+        fi
+        PACKAGE_MANAGER="apt"
+        echo "[INFO] Detected: ${DISTRO} $(lsb_release -r 2>/dev/null | cut -d' ' -f2 || cat /etc/debian_version | cut -d'.' -f1)"
+    elif [ -f /etc/fedora-release ] || [ -f /etc/redhat-release ]; then
+        DISTRO="fedora"
+        if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            if [ "${ID}" = "rhel" ]; then
+                DISTRO="redhat"
+            elif [ "${ID}" = "centos" ]; then
+                DISTRO="centos"
+            fi
+        fi
+        PACKAGE_MANAGER="dnf"
+        echo "[INFO] Detected: ${DISTRO} $(cat /etc/fedora-release 2>/dev/null | cut -d' ' -f3 || cat /etc/redhat-release | cut -d' ' -f3)"
+    elif [ -f /etc/arch-release ] || command -v pacman &> /dev/null; then
+        DISTRO="arch"
+        PACKAGE_MANAGER="pacman"
+        echo "[INFO] Detected: ${DISTRO} $(pacman -V 2>/dev/null | cut -d' ' -f2 || uname -r)"
+    elif command -v zypper &> /dev/null; then
+        DISTRO="opensuse"
+        PACKAGE_MANAGER="zypper"
+        echo "[INFO] Detected: ${DISTRO} $(zypper --version 2>/dev/null | head -1 || uname -r)"
+    else
+        echo "[ERROR] Unsupported distribution. Cannot proceed with installation."
+        exit 1
+    fi
+}
+
+parse_arguments() {
+    local args=("$@")
+    local i=1
+    
+    while [ $i -lt ${#args[@]} ]; do
+        case "${args[$i]}" in
+            --install)
+                shift
+                while [ $i -lt ${#args[@]} ]; do
+                    case "${args[$i]}" in
+                        --skip)
+                            ((i++))
+                            case "${args[$i]}" in
+                                gpu) INSTALL_GPU=false ;;
+                                docker) INSTALL_DOCKER=false ;;
+                                opt) INSTALL_OPT=false ;;
+                                tools) INSTALL_TOOLS=false ;;
+                                mcp) INSTALL_MCP=false ;;
+                                agents) INSTALL_AGENTS=false ;;
+                            esac
+                            ;;
+                        --with-agents)
+                            INSTALL_AGENTS=true
+                            ;;
+                    esac
+                    ((i++))
+                done
+                ;;
+            --service)
+                ((i++))
+                case "${args[$i]}" in
+                    enable) SERVICE_ENABLED=true ;;
+                    start) SERVICE_START=true ;;
+                    stop) SERVICE_STOP=true ;;
+                    status) SERVICE_STATUS=true ;;
+                    disable) SERVICE_ENABLED=false ;;
+                esac
+                ;;
+            --secrets)
+                ((i++))
+                case "${args[$i]}" in
+                    rotate) SECRETS_ROTATE=true ;;
+                    list) SECRETS_LIST=true ;;
+                    backup) SECRETS_BACKUP=true ;;
+                    restore) SECRETS_RESTORE=true ;;
+                esac
+                ;;
+            --cleanup)
+                CLEANUP=true
+                ;;
+            --status)
+                STATUS=true
+                ;;
+            --uninstall)
+                UNINSTALL=true
+                ;;
+            --help)
+                show_help
+                exit 0
+                ;;
+            *)
+                echo "[WARN] Unknown option: ${args[$i]}"
+                ((i++))
+                ;;
+        esac
+        ((i++))
+    done
+    
+    # Default to install if no command specified
+    if [ "$STATUS" = false ] && [ "$UNINSTALL" = false ] && [ "$CLEANUP" = false ] && [ "$SERVICE_START" = false ] && [ "$SERVICE_STOP" = false ] && [ "$SERVICE_STATUS" = false ] && [ "$SECRETS_ROTATE" = false ] && [ "$SECRETS_LIST" = false ] && [ "$SECRETS_BACKUP" = false ] && [ "$SECRETS_RESTORE" = false ]; then
+        INSTALL=true
+    fi
+}
+
+show_help() {
+    echo ""
+    echo -e "${BLUE}ASL${NC} - ${YELLOW}Agentic Linux Setup${NC} v${VERSION}"
+    echo ""
+    echo -e "${CYAN}Usage:${NC} ./asl.sh [OPTIONS]"
+    echo ""
+    echo -e "${GREEN}Installation:${NC}"
+    echo "  ${BLUE}--install${NC}                    Full installation"
+    echo "  ${BLUE}--install --skip gpu${NC}         Skip GPU setup"
+    echo "  ${BLUE}--install --skip docker${NC}      Skip Docker setup"
+    echo "  ${BLUE}--install --skip opt${NC}         Skip optimization"
+    echo "  ${BLUE}--install --skip tools${NC}       Skip dev tools"
+    echo "  ${BLUE}--install --skip mcp${NC}         Skip MCP servers"
+    echo "  ${BLUE}--install --with-agents${NC}      Install agent frameworks"
+    echo ""
+    echo -e "${GREEN}Service Management:${NC}"
+    echo "  ${BLUE}--service enable${NC}             Enable llama.cpp systemd service"
+    echo "  ${BLUE}--service start${NC}              Start llama.cpp service"
+    echo "  ${BLUE}--service stop${NC}               Stop llama.cpp service"
+    echo "  ${BLUE}--service status${NC}             Check service status"
+    echo "  ${BLUE}--service disable${NC}            Disable llama.cpp service"
+    echo ""
+    echo -e "${GREEN}Secrets Management:${NC}"
+    echo "  ${BLUE}--secrets rotate${NC}             Rotate all secrets"
+    echo "  ${BLUE}--secrets list${NC}               List stored secrets"
+    echo "  ${BLUE}--secrets backup${NC}             Backup secrets"
+    echo "  ${BLUE}--secrets restore${NC}            Restore from backup"
+    echo ""
+    echo -e "${GREEN}Maintenance:${NC}"
+    echo "  ${BLUE}--cleanup${NC}                    Run cleanup"
+    echo "  ${BLUE}--status${NC}                     Check installation status"
+    echo "  ${BLUE}--uninstall${NC}                  Remove everything"
+    echo ""
+    echo -e "${YELLOW}Examples:${NC}"
+    echo "  ${BLUE}./asl.sh --install${NC}"
+    echo "  ${BLUE}./asl.sh --install --skip gpu --skip docker${NC}"
+    echo "  ${BLUE}./asl.sh --service enable${NC}"
+    echo "  ${BLUE}./asl.sh --secrets rotate${NC}"
+    echo "  ${BLUE}./asl.sh --cleanup${NC}"
+}
+
+log() {
+    local level="$1"
+    shift
+    local message="$*"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    case "$level" in
+        DEBUG)
+            if [ "$LOG_LEVEL" = "DEBUG" ]; then
+                echo -e "[DEBUG] ${timestamp} ${message}" | tee -a "$LOG_FILE"
+            fi
+            ;;
+        INFO)
+            echo -e "[INFO] ${timestamp} ${message}" | tee -a "$LOG_FILE"
+            ;;
+        WARN)
+            echo -e "[WARN] ${timestamp} ${message}" | tee -a "$LOG_FILE"
+            ;;
+        ERROR)
+            echo -e "[ERROR] ${timestamp} ${message}" | tee -a "$LOG_FILE"
+            ;;
+    esac
+}
+
+check_requirements() {
+    echo "[INFO] Checking requirements..."
+    
+    # Check root or sudo
+    if [ "$EUID" -ne 0 ]; then
+        log "WARN" "Not running as root. Some operations may require elevated privileges."
+        echo -e "${YELLOW}[WARN]${NC} Not running as root. Some operations may require sudo."
+    fi
+    
+    # Check for essential commands
+    local missing=()
+    for cmd in curl wget git jq; do
+        if ! command -v "$cmd" &> /dev/null; then
+            missing+=("$cmd")
+        fi
+    done
+    
+    if [ ${#missing[@]} -gt 0 ]; then
+        log "ERROR" "Missing required commands: ${missing[*]}"
+        echo -e "${RED}[ERROR]${NC} Missing required commands: ${missing[*]}"
+        return 1
+    fi
+    
+    return 0
+}
+
+print_progress() {
+    local message="$1"
+    local width="${2:-50}"
+    
+    printf "${CYAN}🔄 ${message}${NC}"
+    for i in $(seq 1 $width); do
+        printf "="
+    done
+    printf "\n"
+}
+
+print_success() {
+    local message="$1"
+    echo ""
+    echo -e "${GREEN}✓ ${message}${NC}"
+}
+
+print_error() {
+    local message="$1"
+    echo ""
+    echo -e "${RED}✗ ${message}${NC}"
+}
+
+print_warning() {
+    local message="$1"
+    echo ""
+    echo -e "${YELLOW}⚠ ${message}${NC}"
+}
+
+backup_config() {
+    local backup_file="${BACKUP_DIR}/asl.conf.$(date +%Y%m%d_%H%M%S).bak"
+    
+    if [ -f "$DEFAULT_CONFIG" ]; then
+        cp "$DEFAULT_CONFIG" "$backup_file"
+        log "INFO" "Configuration backed up to $backup_file"
+        echo -e "${GREEN}✓${NC} Configuration backed up to $backup_file"
+    fi
+}
+
+create_config() {
+    cat > "$DEFAULT_CONFIG" << 'EOF'
+# ASL Configuration File
+# Generated by ASL v1.0.0
+
+# Installation Options
+INSTALL_GPU=true
+INSTALL_DOCKER=true
+INSTALL_OPT=false
+INSTALL_TOOLS=true
+INSTALL_MCP=false
+INSTALL_AGENTS=false
+
+# Python Environment
+PYTHON_VERSION="3.11"
+VIRTUAL_ENV_DIR="${HOME}/.asl/env"
+
+# Docker Configuration
+DOCKER_ENABLED=true
+DOCKER_COMPOSE_ENABLED=true
+DOCKER_GROUP_ENABLED=true
+
+# GPU Configuration
+CUDA_ENABLED=true
+GPU_DRIVER_VERSION="latest"
+
+# Llama.cpp Service
+LLAMA_CPP_ENABLED=true
+LLAMA_CPP_MODEL_PATH="${HOME}/.asl/models"
+LLAMA_CPP_PORT=8080
+LLAMA_CPP_WORKERS=2
+LLAMA_CPP_LOG_LEVEL=info
+
+# Secrets
+SECRETS_DIR="${HOME}/.asl/secrets"
+SECRETS_ENCRYPTION="age"
+
+# Cleanup Settings
+CLEANUP_DOCKER=true
+CLEANUP_PIP=true
+CLEANUP_CACHE=true
+CLEANUP_LOGS=true
+LOG_RETENTION_DAYS=7
+
+# Optimization Settings
+OPTIMIZE_FILESYSTEM=false
+OPTIMIZE_KERNEL=false
+EOF
+    log "INFO" "Configuration file created at $DEFAULT_CONFIG"
+    echo -e "${GREEN}✓${NC} Configuration file created at $DEFAULT_CONFIG"
+}
+
+# Main execution
+init "$@"

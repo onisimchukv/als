@@ -1,0 +1,132 @@
+# ASL Configuration Example
+# This is a comprehensive example configuration for ASL
+# Save as ~/.asl/config.yaml
+
+general:
+  name: "My Agent System"
+  version: "1.0.0"
+  log_level: "INFO"
+  log_retention_days: 30
+
+environment:
+  python_version: "3.11"
+  python_venv_name: "asl-env"
+  python_packages:
+    - "python-dotenv"
+    - "requests"
+    - "aiohttp"
+    - "asyncio"
+
+docker:
+  enabled: true
+  daemon_config:
+    storage_driver: "overlay2"
+    log_driver: "json-file"
+  compose:
+    enabled: true
+    default_network: "asl-network"
+    default_memory: "4g"
+    default_cpu: "50%"
+  containerd:
+    enabled: false
+  buildah:
+    enabled: false
+  skopeo:
+    enabled: false
+
+gpu:
+  enabled: true
+  cuda_version: "11.8"
+  pytorch_cuda_version: "cu118"
+  tensorflow_cuda_version: "11.8"
+  check_on_startup: true
+
+secrets:
+  enabled: true
+  storage_backend: "file"
+  encryption:
+    enabled: true
+    algorithm: "aes-256-gcm"
+  rotation:
+    enabled: false
+    interval_days: 30
+  default_secrets:
+    api_key: ""
+    database_url: ""
+    redis_url: ""
+
+services:
+  llama-cpp:
+    enabled: true
+    port: 8080
+    model_path: "/models"
+    context_length: 4096
+    batch_size: 512
+    n_threads: 0
+    n_gpu_layers: 0
+    memory_f16: true
+    flash_attn: false
+    verbose: false
+    restart_policy:
+      enabled: true
+      max_restarts: 0
+      restart_delay: 60
+
+agents:
+  frameworks:
+    - "langchain"
+    - "crewai"
+  default_framework: "langchain"
+  installation_path: "/opt/asl/agents"
+  enable_auto_update: false
+  update_check_interval_days: 7
+
+cleanup:
+  enabled: true
+  auto_run: false
+  schedule: "0 2 * * *"
+  dry_run: false
+  skip_directories:
+    - "/home"
+    - "/etc"
+    - "/var/log"
+  max_age_days: 7
+  max_size_mb: 1024
+
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 7
+  compression: true
+  compression_level: 6
+  backup_path: "/backup/asl"
+  notify_on_success: false
+  notify_on_failure: true
+  email: ""
+  slack_webhook: ""
+
+monitoring:
+  enabled: false
+  metrics_enabled: true
+  metrics_port: 9090
+  metrics_path: "/metrics"
+  health_check_interval: 30
+  alerts:
+    email_enabled: false
+    slack_enabled: false
+    webhook_url: ""
+
+hooks:
+  enabled: true
+  on_install: "/usr/local/bin/asl-install-hook"
+  on_update: "/usr/local/bin/asl-update-hook"
+  on_cleanup: "/usr/local/bin/asl-cleanup-hook"
+  on_backup: "/usr/local/bin/asl-backup-hook"
+  on_restore: "/usr/local/bin/asl-restore-hook"
+
+custom:
+  cache_dir: "/tmp/asl-cache"
+  models_dir: "/home/user/models"
+  data_dir: "/home/user/asl-data"
+  logs_dir: "/home/user/asl-logs"
+  backups_dir: "/home/user/asl-backups"
