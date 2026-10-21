@@ -39,6 +39,41 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ASL_DIR="${SCRIPT_DIR}"
 
+# Initialize hardware detection variables
+HARDWARE_DETECT=false
+HARDWARE_OPTIMIZE=false
+HARDWARE_STATUS=false
+
+# Other global variables
+INSTALL=false
+INSTALL_GPU=true
+INSTALL_DOCKER=true
+INSTALL_OPT=false
+INSTALL_TOOLS=true
+INSTALL_MCP=false
+INSTALL_AGENTS=false
+SERVICE_ENABLED=false
+SERVICE_START=false
+SERVICE_STOP=false
+SERVICE_STATUS=false
+SECRETS_ROTATE=false
+SECRETS_LIST=false
+SECRETS_BACKUP=false
+SECRETS_RESTORE=false
+CLEANUP=false
+STATUS=false
+UNINSTALL=false
+DISTRO=""
+PACKAGE_MANAGER=""
+HAS_GPU=false
+CUDA_VERSION=""
+LOG_LEVEL="INFO"
+VERSION="1.0.0"
+DEFAULT_CONFIG="${ASL_DIR}/asl.conf"
+BACKUP_DIR="${ASL_DIR}/backups"
+LOG_FILE="${ASL_DIR}/asl.log"
+SERVICE_NAME="llama.cpp"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -96,6 +131,22 @@ init() {
     
     # Parse arguments
     parse_arguments "$@"
+    
+    # Handle hardware commands after argument parsing
+    if [ "$HARDWARE_DETECT" = true ]; then
+        handle_hardware_detect
+        exit 0
+    fi
+    
+    if [ "$HARDWARE_OPTIMIZE" = true ]; then
+        handle_hardware_optimize
+        exit 0
+    fi
+    
+    if [ "$HARDWARE_STATUS" = true ]; then
+        handle_hardware_status
+        exit 0
+    fi
 }
 
 echo_banner() {
@@ -114,7 +165,7 @@ detect_distro() {
         DISTRO="debian"
         if [ -f /etc/lsb-release ]; then
             . /etc/lsb-release
-            if [ -n "$Ubuntu_VERSION" ]; then
+            if [ -n "$DISTRIB_ID" ] && [ "$DISTRIB_ID" = "Ubuntu" ]; then
                 DISTRO="ubuntu"
             fi
         fi
@@ -148,16 +199,22 @@ detect_distro() {
 
 parse_arguments() {
     local args=("$@")
-    local i=1
+    local i=0
+    local CONTINUE_PARSING=true
     
-    while [ $i -lt ${#args[@]} ]; do
+    # Initialize hardware detection variables
+    HARDWARE_DETECT=false
+    HARDWARE_OPTIMIZE=false
+    HARDWARE_STATUS=false
+    
+    while [ $i -lt ${#args[@]} ] && [ "$CONTINUE_PARSING" = true ]; do
         case "${args[$i]}" in
             --install)
                 shift
                 while [ $i -lt ${#args[@]} ]; do
                     case "${args[$i]}" in
                         --skip)
-                            ((i++))
+                            i=$((i + 1))
                             case "${args[$i]}" in
                                 gpu) INSTALL_GPU=false ;;
                                 docker) INSTALL_DOCKER=false ;;
@@ -171,11 +228,11 @@ parse_arguments() {
                             INSTALL_AGENTS=true
                             ;;
                     esac
-                    ((i++))
+                    i=$((i + 1))
                 done
                 ;;
             --service)
-                ((i++))
+                i=$((i + 1))
                 case "${args[$i]}" in
                     enable) SERVICE_ENABLED=true ;;
                     start) SERVICE_START=true ;;
@@ -185,7 +242,7 @@ parse_arguments() {
                 esac
                 ;;
             --secrets)
-                ((i++))
+                i=$((i + 1))
                 case "${args[$i]}" in
                     rotate) SECRETS_ROTATE=true ;;
                     list) SECRETS_LIST=true ;;
@@ -206,18 +263,94 @@ parse_arguments() {
                 show_help
                 exit 0
                 ;;
+            --hardware)
+                HARDWARE_DETECT=false
+                HARDWARE_OPTIMIZE=false
+                HARDWARE_STATUS=false
+                i=$((i + 1))
+                CONTINUE_PARSING=false
+                case "${args[$i]}" in
+                    detect)
+                        HARDWARE_DETECT=true
+                        CONTINUE_PARSING=false
+                        ;;
+                    optimize)
+                        HARDWARE_OPTIMIZE=true
+                        CONTINUE_PARSING=false
+                        ;;
+                    status)
+                        HARDWARE_STATUS=true
+                        CONTINUE_PARSING=false
+                        ;;
+                    *)
+                        echo "[WARN] Unknown hardware option: ${args[$i]}"
+                        i=$((i + 1))
+                        ;;
+                esac
+                ;;
             *)
                 echo "[WARN] Unknown option: ${args[$i]}"
-                ((i++))
+                i=$((i + 1))
                 ;;
         esac
-        ((i++))
+        i=$((i + 1))
     done
     
     # Default to install if no command specified
-    if [ "$STATUS" = false ] && [ "$UNINSTALL" = false ] && [ "$CLEANUP" = false ] && [ "$SERVICE_START" = false ] && [ "$SERVICE_STOP" = false ] && [ "$SERVICE_STATUS" = false ] && [ "$SECRETS_ROTATE" = false ] && [ "$SECRETS_LIST" = false ] && [ "$SECRETS_BACKUP" = false ] && [ "$SECRETS_RESTORE" = false ]; then
+    if [ "$STATUS" = false ] && [ "$UNINSTALL" = false ] && [ "$CLEANUP" = false ] && [ "$SERVICE_START" = false ] && [ "$SERVICE_STOP" = false ] && [ "$SERVICE_STATUS" = false ] && [ "$SECRETS_ROTATE" = false ] && [ "$SECRETS_LIST" = false ] && [ "$SECRETS_BACKUP" = false ] && [ "$SECRETS_RESTORE" = false ] && [ "$HARDWARE_DETECT" = false ] && [ "$HARDWARE_OPTIMIZE" = false ] && [ "$HARDWARE_STATUS" = false ]; then
         INSTALL=true
     fi
+}
+
+# Hardware detection command
+handle_hardware_detect() {
+    echo ""
+    echo -e "${CYAN}🔍 Detecting Storage Hardware${NC}"
+    echo ""
+    
+    # Source the detection script
+    source "$(dirname "$0")/optimize/optimize_hardware_detect.sh"
+    
+    detect_all
+    
+    echo ""
+}
+
+# Hardware optimization command
+handle_hardware_optimize() {
+    echo ""
+    echo -e "${CYAN}⚙️ Applying Hardware-Aware Optimizations${NC}"
+    echo ""
+    
+    # Source the optimization scripts
+    source "$(dirname "$0")/optimize/optimize_hardware_detect.sh"
+    source "$(dirname "$0")/optimize/optimize_filesystem.sh"
+    source "$(dirname "$0")/optimize/optimize_kernel.sh"
+    
+    # Detect hardware
+    detect_all
+    
+    # Apply optimizations based on detected hardware
+    run_filesystem_optimization
+    apply_kernel_parameters
+    
+    echo ""
+}
+
+# Hardware status command
+handle_hardware_status() {
+    echo ""
+    echo -e "${CYAN}📊 Hardware Optimization Status${NC}"
+    echo ""
+    
+    # Source the optimization scripts
+    source "$(dirname "$0")/optimize/optimize_filesystem.sh"
+    source "$(dirname "$0")/optimize/optimize_kernel.sh"
+    
+    show_filesystem_optimization_status
+    show_kernel_optimization_status
+    
+    echo ""
 }
 
 show_help() {
@@ -252,6 +385,11 @@ show_help() {
     echo "  ${BLUE}--cleanup${NC}                    Run cleanup"
     echo "  ${BLUE}--status${NC}                     Check installation status"
     echo "  ${BLUE}--uninstall${NC}                  Remove everything"
+    echo ""
+    echo -e "${GREEN}Hardware Optimization:${NC}"
+    echo "  ${BLUE}--hardware detect${NC}           Detect storage hardware type"
+    echo "  ${BLUE}--hardware optimize${NC}         Apply hardware-aware optimizations"
+    echo "  ${BLUE}--hardware status${NC}            Show applied hardware optimizations"
     echo ""
     echo -e "${YELLOW}Examples:${NC}"
     echo "  ${BLUE}./asl.sh --install${NC}"

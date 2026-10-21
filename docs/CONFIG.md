@@ -155,7 +155,64 @@ custom:
   backups_dir: "/home/user/asl-backups"
 ```
 
+# Optimization Settings
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| OPTIMIZE_FILESYSTEM | boolean | false | Enable filesystem optimizations |
+| OPTIMIZE_KERNEL | boolean | false | Enable kernel optimizations |
+
+## Hardware-Aware Optimization Settings
+
+ASL now includes hardware-aware optimization modules that automatically detect your storage hardware and apply appropriate settings.
+
+### Hardware Detection Settings
+
+These settings are automatically applied based on detected hardware:
+
+| Detection Type | Description |
+|---------------|-------------|
+| Storage Type | NVMe, SATA SSD, or HDD detected via /sys/block/*/queue/rotational |
+| I/O Scheduler | Applied based on storage type (none for NVMe, mq-deadline for SSD, bfq for HDD) |
+| Queue Depth | Optimized for storage type |
+| Read-Ahead | Configured based on workload and storage type |
+| TRIM Support | Discard support detection and configuration |
+
+### Manual Optimization Commands
+
+```bash
+# Detect storage hardware
+./asl.sh --hardware detect
+
+# Apply hardware-aware optimizations
+./asl.sh --hardware optimize
+
+# Show optimization status
+./asl.sh --hardware status
+```
+
+### Manual Filesystem Optimization
+
+```bash
+# Apply filesystem optimizations for detected hardware
+./asl.sh --filesystem optimize
+
+# Show filesystem optimization status
+./asl.sh --filesystem status
+```
+
+### Manual Kernel Optimization
+
+```bash
+# Apply kernel optimizations for detected hardware
+./asl.sh --kernel optimize
+
+# Show kernel optimization status
+./asl.sh --kernel status
+```
+
 ## Command-Line Configuration
+
 
 You can also configure ASL using command-line options:
 
