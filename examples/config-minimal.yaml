@@ -8,7 +8,7 @@ general:
   log_level: "INFO"
 
 environment:
-  python_version: "3.11"
+  python_version: "3.12"
 
 docker:
   enabled: true

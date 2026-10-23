@@ -162,7 +162,7 @@ nvidia-smi
 **Solution:**
 ```bash
 # Install PyTorch with CUDA support
-pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
 # Or use ASL to install
 ./asl.sh install --python --ai-ml

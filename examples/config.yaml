@@ -9,7 +9,7 @@ general:
   log_retention_days: 30
 
 environment:
-  python_version: "3.11"
+  python_version: "3.12"
   python_venv_name: "asl-env"
   python_packages:
     - "python-dotenv"
@@ -36,9 +36,9 @@ docker:
 
 gpu:
   enabled: true
-  cuda_version: "11.8"
-  pytorch_cuda_version: "cu118"
-  tensorflow_cuda_version: "11.8"
+  cuda_version: "12.8"
+  pytorch_cuda_version: "cu128"
+  tensorflow_cuda_version: "12.8"
   check_on_startup: true
 
 secrets:

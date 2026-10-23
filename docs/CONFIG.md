@@ -21,7 +21,7 @@ general:
 
 # Environment Settings
 environment:
-  python_version: "3.11"
+  python_version: "3.12"
   python_venv_name: "asl-env"
   python_packages:
     - "python-dotenv"
@@ -50,9 +50,9 @@ docker:
 # GPU/CUDA Settings
 gpu:
   enabled: false
-  cuda_version: "11.8"
-  pytorch_cuda_version: "cu118"
-  tensorflow_cuda_version: "11.8"
+  cuda_version: "12.8"
+  pytorch_cuda_version: "cu128"
+  tensorflow_cuda_version: "12.8"
   check_on_startup: true
 
 # Secrets Management
@@ -251,7 +251,7 @@ You can also configure ASL using command-line options:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| python_version | string | "3.11" | Python version to install |
+| python_version | string | "3.12" | Python version to install |
 | python_venv_name | string | "asl-env" | Virtual environment name |
 | python_packages | array | [] | Additional Python packages |
 
@@ -272,7 +272,7 @@ You can also configure ASL using command-line options:
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | enabled | boolean | false | Enable GPU support |
-| cuda_version | string | "11.8" | CUDA version to install |
+| cuda_version | string | "12.8" | CUDA version to install |
 | check_on_startup | boolean | true | Check GPU on startup |
 
 ### Secrets Settings
