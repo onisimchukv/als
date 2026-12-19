@@ -16,6 +16,13 @@ INSTALL_DURATION=""
 
 # Install base system packages
 install_base_packages() {
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo "[DRY-RUN] Would install base system packages..."
+        echo "[DRY-RUN] Packages: curl, wget, git, jq, vim, htop, build-essential, python3, pip, etc."
+        print_success "[DRY-RUN] Base packages installation preview"
+        return 0
+    fi
+    
     log_setup "INFO" "Installing base system packages..."
     print_progress "Installing base packages"
     
@@ -250,6 +257,13 @@ install_base_packages() {
 
 # Install Python environment
 install_python_env() {
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo "[DRY-RUN] Would install Python environment..."
+        echo "[DRY-RUN] Python versions: 3.10, 3.11, 3.12, 3.13"
+        print_success "[DRY-RUN] Python environment installation preview"
+        return 0
+    fi
+    
     log_setup "INFO" "Installing Python environment..."
     print_progress "Setting up Python environment"
     
@@ -301,6 +315,13 @@ install_python_env() {
 
 # Install AI/ML libraries
 install_ai_ml_libs() {
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo "[DRY-RUN] Would install AI/ML libraries..."
+        echo "[DRY-RUN] Libraries: numpy, scipy, pandas, torch, transformers, langchain, etc."
+        print_success "[DRY-RUN] AI/ML libraries installation preview"
+        return 0
+    fi
+    
     log_setup "INFO" "Installing AI/ML libraries..."
     print_progress "Installing AI/ML libraries"
     
@@ -350,6 +371,13 @@ install_ai_ml_libs() {
 
 # Install development tools
 install_dev_tools() {
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo "[DRY-RUN] Would install development tools..."
+        echo "[DRY-RUN] Tools: nodejs, npm, cmake, ninja-build, gfortran, etc."
+        print_success "[DRY-RUN] Development tools installation preview"
+        return 0
+    fi
+    
     log_setup "INFO" "Installing development tools..."
     print_progress "Installing development tools"
     
@@ -428,6 +456,13 @@ install_dev_tools() {
 
 # Install Docker and container tools
 install_docker_tools() {
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo "[DRY-RUN] Would install Docker and container tools..."
+        echo "[DRY-RUN] Tools: docker, docker-compose, podman, buildah, skopeo, crun"
+        print_success "[DRY-RUN] Docker tools installation preview"
+        return 0
+    fi
+    
     log_setup "INFO" "Installing Docker and container tools..."
     print_progress "Installing Docker tools"
     
@@ -469,8 +504,30 @@ install_docker_tools() {
 
 # Install system monitoring tools
 install_monitoring_tools() {
-    log_setup "INFO" "Installing system monitoring tools..."
-    print_progress "Installing monitoring tools"
+    # Check if security tools are explicitly requested
+    if [ "$INSTALL_SECURITY_TOOLS" != "true" ]; then
+        log_setup "WARN" "Security tools installation skipped (INSTALL_SECURITY_TOOLS=false)"
+        echo ""
+        echo -e "${YELLOW}⚠ SECURITY TOOLS SKIPPED${NC}"
+        echo ""
+        echo "The following potentially sensitive tools were NOT installed:"
+        echo "  🔴 Penetration testing: metasploit, hydra, hashcat, wifite, bettercap"
+        echo "  🔴 Network scanners: nmap, masscan, zmap, arpscan, nbtscan"
+        echo "  🔴 Vulnerability scanners: sqlmap, nikto, wpscan, nuclei, burpsuite"
+        echo "  🔴 Password crackers: john, hashcat"
+        echo "  🔴 Wireless tools: aircrack-ng, kismet, reaver"
+        echo ""
+        echo "To install these tools, use:"
+        echo "  ${BLUE}./asl.sh --install --with-security-tools${NC}"
+        echo ""
+        echo "Note: Installing these tools may flag your system in security scanners."
+        echo ""
+        print_success "Security tools installation skipped (as configured)"
+        return 0
+    fi
+    
+    log_setup "INFO" "Installing system monitoring and security tools..."
+    print_progress "Installing monitoring and security tools"
     
     case "$DISTRO" in
         ubuntu|debian)
@@ -626,6 +683,23 @@ install_monitoring_tools() {
 
 # Main installation function
 main_install() {
+    # Check for dry-run
+    if [ "${DRY_RUN:-false}" = "true" ]; then
+        echo ""
+        echo -e "${YELLOW}⚠ DRY-RUN MODE${NC}"
+        echo -e "${YELLOW}This is a preview. No changes will be made.${NC}"
+        echo ""
+        echo "[DRY-RUN] Would start ASL installation..."
+        echo "[DRY-RUN] Would install all components (if not skipped)..."
+        echo ""
+        echo -e "${GREEN}✓ Dry-run complete${NC}"
+        echo -e "${GREEN}✓ No changes were made${NC}"
+        echo ""
+        echo "To perform the actual installation, run:"
+        echo "  ${BLUE}./asl.sh --install${NC}"
+        return 0
+    fi
+    
     log_setup "INFO" "Starting ASL installation..."
     
     install_base_packages

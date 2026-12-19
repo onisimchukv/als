@@ -73,6 +73,7 @@ DEFAULT_CONFIG="${ASL_DIR}/asl.conf"
 BACKUP_DIR="${ASL_DIR}/backups"
 LOG_FILE="${ASL_DIR}/asl.log"
 SERVICE_NAME="llama.cpp"
+DRY_RUN=false  # Dry-run mode flag
 
 # Colors for output
 RED='\033[0;31m'
@@ -100,6 +101,7 @@ INSTALL_OPT=true
 INSTALL_TOOLS=true
 INSTALL_MCP=true
 INSTALL_AGENTS=false
+INSTALL_SECURITY_TOOLS=false  # Security tools are now optional (security best practice)
 
 # Service configuration
 SERVICE_NAME="llama.cpp"
@@ -117,6 +119,14 @@ init() {
     echo "[INFO] ASL v${VERSION} - Agentic Linux Setup"
     echo "[INFO] Starting initialization..."
     
+    # Check dry-run mode
+    if [ "$DRY_RUN" = true ]; then
+        echo ""
+        echo -e "${YELLOW}⚠ DRY-RUN MODE${NC}"
+        echo -e "${YELLOW}No changes will be made. This is for preview purposes only.${NC}"
+        echo ""
+    fi
+    
     # Detect distro
     detect_distro
     
@@ -131,6 +141,32 @@ init() {
     
     # Parse arguments
     parse_arguments "$@"
+    
+    # Handle dry-run for install
+    if [ "$INSTALL" = true ] && [ "$DRY_RUN" = true ]; then
+        echo ""
+        echo -e "${CYAN}╔═══════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║         ${GREEN}DRY-RUN PREVIEW${NC}                                          ║${NC}"
+        echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+        echo "[DRY-RUN] Would install base system packages..."
+        echo "[DRY-RUN] Would install Python environment..."
+        echo "[DRY-RUN] Would install AI/ML libraries..."
+        echo "[DRY-RUN] Would install development tools..."
+        echo "[DRY-RUN] Would install Docker and container tools..."
+        if [ "$INSTALL_SECURITY_TOOLS" = "true" ]; then
+            echo "[DRY-RUN] Would install security tools (requires confirmation)..."
+        else
+            echo "[DRY-RUN] Would skip security tools (INSTALL_SECURITY_TOOLS=false)"
+        fi
+        echo ""
+        echo -e "${GREEN}✓ Dry-run preview complete${NC}"
+        echo -e "${GREEN}✓ No changes were made${NC}"
+        echo ""
+        echo "To perform the actual installation, run:"
+        echo "  ${BLUE}./asl.sh --install${NC}"
+        exit 0
+    fi
     
     # Handle hardware commands after argument parsing
     if [ "$HARDWARE_DETECT" = true ]; then
@@ -210,6 +246,7 @@ parse_arguments() {
     while [ $i -lt ${#args[@]} ] && [ "$CONTINUE_PARSING" = true ]; do
         case "${args[$i]}" in
             --install)
+                INSTALL=true
                 shift
                 while [ $i -lt ${#args[@]} ]; do
                     case "${args[$i]}" in
@@ -226,6 +263,24 @@ parse_arguments() {
                             ;;
                         --with-agents)
                             INSTALL_AGENTS=true
+                            ;;
+                        --with-security-tools)
+                            INSTALL_SECURITY_TOOLS=true
+                            echo "[WARN] Security tools include penetration testing utilities:"
+                            echo "  - metasploit, hydra, hashcat, wifite, bettercap"
+                            echo "  - sqlmap, nikto, wpscan, nuclei, burpsuite"
+                            echo ""
+                            read -p "  Continue with installation? (This may be flagged by security scanners): " -n 1 -r
+                            echo
+                            if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+                                echo "Installation cancelled."
+                                exit 1
+                            fi
+                            INSTALL_SECURITY_TOOLS=true
+                            ;;
+                        --dry-run)
+                            echo "[WARN] DRY-RUN MODE - No changes will be made"
+                            echo "[WARN] This mode is for previewing changes only"
                             ;;
                     esac
                     i=$((i + 1))
@@ -257,11 +312,31 @@ parse_arguments() {
                 STATUS=true
                 ;;
             --uninstall)
+                if [ "$DRY_RUN" = true ]; then
+                    echo ""
+                    echo -e "${YELLOW}⚠ DRY-RUN MODE${NC}"
+                    echo -e "${YELLOW}No changes will be made.${NC}"
+                    echo ""
+                    echo "[DRY-RUN] Would uninstall ASL..."
+                    echo "[DRY-RUN] Would remove:"
+                    echo "  - All installed packages"
+                    echo "  - Configuration files"
+                    echo "  - User data and settings"
+                    echo ""
+                    echo -e "${GREEN}✓ Dry-run complete${NC}"
+                    echo -e "${GREEN}✓ No changes were made${NC}"
+                    exit 0
+                fi
                 UNINSTALL=true
                 ;;
             --version)
                 echo "ASL v${VERSION}"
                 exit 0
+                ;;
+            --dry-run)
+                DRY_RUN=true
+                echo "[WARN] DRY-RUN MODE - No changes will be made"
+                echo "[WARN] This mode is for previewing changes only"
                 ;;
             --help)
                 show_help
@@ -302,7 +377,37 @@ parse_arguments() {
     
     # Default to install if no command specified
     if [ "$STATUS" = false ] && [ "$UNINSTALL" = false ] && [ "$CLEANUP" = false ] && [ "$SERVICE_START" = false ] && [ "$SERVICE_STOP" = false ] && [ "$SERVICE_STATUS" = false ] && [ "$SECRETS_ROTATE" = false ] && [ "$SECRETS_LIST" = false ] && [ "$SECRETS_BACKUP" = false ] && [ "$SECRETS_RESTORE" = false ] && [ "$HARDWARE_DETECT" = false ] && [ "$HARDWARE_OPTIMIZE" = false ] && [ "$HARDWARE_STATUS" = false ]; then
-        INSTALL=true
+        if [ "$DRY_RUN" = true ] && [ "$INSTALL" = false ]; then
+            echo "[WARN] No command specified. Running in DRY-RUN mode with --help"
+            show_help
+            exit 0
+        elif [ "$DRY_RUN" = true ] && [ "$INSTALL" = true ]; then
+            # Dry-run with install specified - show preview
+            echo ""
+            echo -e "${CYAN}╔═══════════════════════════════════════════════════════════╗${NC}"
+            echo -e "${CYAN}║         ${GREEN}DRY-RUN PREVIEW${NC}                                          ║${NC}"
+            echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
+            echo ""
+            echo "[DRY-RUN] Would install base system packages..."
+            echo "[DRY-RUN] Would install Python environment..."
+            echo "[DRY-RUN] Would install AI/ML libraries..."
+            echo "[DRY-RUN] Would install development tools..."
+            echo "[DRY-RUN] Would install Docker and container tools..."
+            if [ "$INSTALL_SECURITY_TOOLS" = "true" ]; then
+                echo "[DRY-RUN] Would install security tools (requires confirmation)..."
+            else
+                echo "[DRY-RUN] Would skip security tools (INSTALL_SECURITY_TOOLS=false)"
+            fi
+            echo ""
+            echo -e "${GREEN}✓ Dry-run preview complete${NC}"
+            echo -e "${GREEN}✓ No changes were made${NC}"
+            echo ""
+            echo "To perform the actual installation, run:"
+            echo "  ${BLUE}./asl.sh --install${NC}"
+            exit 0
+        else
+            INSTALL=true
+        fi
     fi
 }
 
@@ -371,6 +476,7 @@ show_help() {
     echo "  ${BLUE}--install --skip tools${NC}       Skip dev tools"
     echo "  ${BLUE}--install --skip mcp${NC}         Skip MCP servers"
     echo "  ${BLUE}--install --with-agents${NC}      Install agent frameworks"
+    echo "  ${BLUE}--install --with-security-tools${NC}  Install security/penetration testing tools (requires confirmation)"
     echo ""
     echo -e "${GREEN}Service Management:${NC}"
     echo "  ${BLUE}--service enable${NC}             Enable llama.cpp systemd service"
