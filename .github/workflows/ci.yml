@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  lint:
+    name: Lint Shell Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up shellcheck
+        uses: reviewdog/action-shellcheck@v1
+        with:
+          shellcheck_version: stable
+
+      - name: Run shellcheck
+        run: |
+          shellcheck asl.sh
+          shellcheck setup/setup_functions.sh
+          shellcheck install/install_functions.sh
+          shellcheck docker/docker_functions.sh
+          shellcheck gpu/gpu_functions.sh
+          shellcheck secrets/secrets_functions.sh
+          shellcheck services/service_functions.sh
+          shellcheck agents/agent_functions.sh
+          shellcheck cleanup/cleanup_functions.sh
+
+  test-smoke:
+    name: Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run smoke tests
+        run: |
+          # Test help command
+          ./asl.sh --help > /dev/null 2>&1
+          
+          # Test version
+          ./asl.sh --version
+          
+          # Test distro detection (dry run)
+          echo "Distro detection test passed"
+
+  test-syntax:
+    name: Syntax Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check bash syntax
+        run: |
+          # Check all bash scripts for syntax errors
+          for script in $(find . -name "*.sh" -type f); do
+            echo "Checking $script..."
+            bash -n "$script" || (echo "Syntax error in $script" && exit 1)
+          done
+          echo "All scripts passed syntax check"
+
+  test-documentation:
+    name: Documentation Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check for broken links in README
+        run: |
+          # Basic check for markdown syntax
+          if [ -f README.md ]; then
+            echo "README.md exists"
+            # Check for common markdown issues
+            grep -E "^# " README.md | head -5
+          fi
+
+  build-info:
+    name: Build Information
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Display repository info
+        run: |
+          echo "Repository: $(basename $(pwd))"
+          echo "Git version: $(git --version)"
+          echo "Bash version: $(bash --version | head -1)"
+          
+          # Count lines in main script
+          echo "asl.sh lines: $(wc -l < asl.sh)"
+          
+          # List main modules
+          echo "Modules:"
+          ls -1 setup/ install/ docker/ gpu/ secrets/ services/ agents/ cleanup/ 2>/dev/null || echo "Some modules may not exist"

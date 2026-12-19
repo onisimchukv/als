@@ -259,6 +259,10 @@ parse_arguments() {
             --uninstall)
                 UNINSTALL=true
                 ;;
+            --version)
+                echo "ASL v${VERSION}"
+                exit 0
+                ;;
             --help)
                 show_help
                 exit 0
@@ -385,6 +389,9 @@ show_help() {
     echo "  ${BLUE}--cleanup${NC}                    Run cleanup"
     echo "  ${BLUE}--status${NC}                     Check installation status"
     echo "  ${BLUE}--uninstall${NC}                  Remove everything"
+    echo ""
+    echo -e "${GREEN}Version Info:${NC}"
+    echo "  ${BLUE}--version${NC}                    Show version number"
     echo ""
     echo -e "${GREEN}Hardware Optimization:${NC}"
     echo "  ${BLUE}--hardware detect${NC}           Detect storage hardware type"
