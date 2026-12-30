@@ -49,6 +49,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **CLI dispatch**: `asl.sh` now actually routes commands to the module
+  functions (`--install`, `--service`, `--secrets`, `--cleanup`, `--status`,
+  `--uninstall`, `--hardware`). Previously every command was a no-op that
+  only printed the banner.
+- **Module sourcing**: modules no longer `source asl.sh` (which re-ran the
+  whole script and caused recursive sourcing). `asl.sh` is now the single
+  entry point and sources modules as pure function libraries.
+- **`--dry-run`**: the flag is now honored in any position and prevents
+  destructive operations (installation, hardware optimization, service
+  changes, secrets rotation, uninstall) from touching the system.
+- **Argument parsing**: single-pass parser; `--skip`, `--service`,
+  `--secrets`, and `--hardware` validate their values and error out on
+  unknown ones instead of silently ignoring them.
+- **Secrets rotation**: two-phase rotation (decrypt all → regenerate key →
+  re-encrypt all) replaces the previous one-by-one approach that corrupted
+  remaining secrets mid-loop.
+- **Cleanup**: package cleanup no longer calls a non-existent
+  `detect_distro` command substitution; it uses the global `DISTRO` set by
+  `asl.sh` (falls back to detection when empty).
+- **Setup**: disk-space check no longer hard-requires `bc` (skips with a
+  warning when absent).
+- **Makefile**: removed the duplicate circular `check:` target; `lint` now
+  fails on ShellCheck findings instead of swallowing them; `smoke` runs the
+  real `tests/smoke.sh`.
+- **CI**: lint job runs `shellcheck` directly (with the committed
+  `.shellcheckrc`) instead of a reviewdog action that required external
+  credentials; smoke job executes `tests/smoke.sh`.
+
+### Changed
+- Consolidated duplicate default-flag blocks in `asl.sh` into one
+  authoritative set (config file can still override).
+- `hooks/asl.sh` placeholder now has a shebang so it passes ShellCheck.
+- State/log paths moved under `${HOME}/.local/state/asl` (created on
+  demand); `--help` and `--version` work without root or a supported
+  distro.
+
 ### Planned
 - Interactive configuration wizard
 - Rollback mechanism for failed installations

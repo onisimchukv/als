@@ -14,22 +14,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up shellcheck
-        uses: reviewdog/action-shellcheck@v1
-        with:
-          shellcheck_version: stable
-
       - name: Run shellcheck
         run: |
-          shellcheck asl.sh
-          shellcheck setup/setup_functions.sh
-          shellcheck install/install_functions.sh
-          shellcheck docker/docker_functions.sh
-          shellcheck gpu/gpu_functions.sh
-          shellcheck secrets/secrets_functions.sh
-          shellcheck services/service_functions.sh
-          shellcheck agents/agent_functions.sh
-          shellcheck cleanup/cleanup_functions.sh
+          # .shellcheckrc in the repo root configures exclusions
+          shellcheck \
+            asl.sh \
+            setup/setup_functions.sh \
+            install/install_functions.sh \
+            docker/docker_functions.sh \
+            gpu/gpu_functions.sh \
+            secrets/secrets_functions.sh \
+            services/service_functions.sh \
+            agents/agent_functions.sh \
+            cleanup/cleanup_functions.sh \
+            optimize/optimize_functions.sh \
+            optimize/optimize_filesystem.sh \
+            optimize/optimize_kernel.sh \
+            optimize/optimize_hardware_detect.sh \
+            shared/common_functions.sh \
+            hooks/asl.sh \
+            tests/smoke.sh
 
   test-smoke:
     name: Smoke Tests
@@ -40,14 +44,8 @@ jobs:
 
       - name: Run smoke tests
         run: |
-          # Test help command
-          ./asl.sh --help > /dev/null 2>&1
-          
-          # Test version
-          ./asl.sh --version
-          
-          # Test distro detection (dry run)
-          echo "Distro detection test passed"
+          chmod +x tests/smoke.sh asl.sh
+          ./tests/smoke.sh
 
   test-syntax:
     name: Syntax Validation
@@ -59,9 +57,9 @@ jobs:
       - name: Check bash syntax
         run: |
           # Check all bash scripts for syntax errors
-          for script in $(find . -name "*.sh" -type f); do
+          for script in $(find . -name "*.sh" -type f -not -path "./.git/*"); do
             echo "Checking $script..."
-            bash -n "$script" || (echo "Syntax error in $script" && exit 1)
+            bash -n "$script" || { echo "Syntax error in $script" && exit 1; }
           done
           echo "All scripts passed syntax check"
 
@@ -93,10 +91,10 @@ jobs:
           echo "Repository: $(basename $(pwd))"
           echo "Git version: $(git --version)"
           echo "Bash version: $(bash --version | head -1)"
-          
+
           # Count lines in main script
           echo "asl.sh lines: $(wc -l < asl.sh)"
-          
+
           # List main modules
           echo "Modules:"
           ls -1 setup/ install/ docker/ gpu/ secrets/ services/ agents/ cleanup/ 2>/dev/null || echo "Some modules may not exist"

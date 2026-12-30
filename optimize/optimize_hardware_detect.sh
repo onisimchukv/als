@@ -13,14 +13,30 @@ source "${SCRIPT_DIR}/../shared/common_functions.sh"
 log_optimization() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
     echo "[$timestamp] [OPTIMIZE] [$level] $message" | tee -a "${LOG_FILE:-/var/log/asl.log}"
+}
+
+# List candidate block device names (sd*, nvme*), one per line.
+# Device names under /sys/block are kernel-controlled (no spaces or glob
+# characters), so a glob loop here is safe and avoids parsing `ls`.
+list_block_devices() {
+    local path name
+    for path in /sys/block/*; do
+        [ -d "$path" ] || continue
+        name="${path##*/}"
+        case "$name" in
+            sd*|nvme*) echo "$name" ;;
+        esac
+    done
+    return 0
 }
 
 # Storage type detection
 # Returns: "nvme", "ssd_sata", or "hdd"
 detect_storage_type() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     
     if [[ -z "$device" ]]; then
         echo "unknown"
@@ -45,7 +61,7 @@ detect_storage_type() {
 
 # Get detailed storage information
 get_storage_info() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     
     if [[ -z "$device" ]]; then
         echo "No storage devices found"
@@ -121,7 +137,7 @@ detect_all_storage() {
     echo "=== Storage Device Detection ==="
     echo ""
     
-    for device in $(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | sort); do
+    for device in $(list_block_devices | sort); do
         echo "--- Device: $device ---"
         get_storage_info "$device"
         echo ""
@@ -130,7 +146,7 @@ detect_all_storage() {
 
 # Detect I/O scheduler
 detect_io_scheduler() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     
     if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
         cat "/sys/block/${device}/queue/scheduler" 2>/dev/null || echo "unknown"
@@ -141,10 +157,10 @@ detect_io_scheduler() {
 
 # Detect available I/O schedulers
 detect_available_schedulers() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     
     if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
-        cat "/sys/block/${device}/queue/scheduler" 2>/dev/null | tr -d '\n' || echo "none"
+        tr -d '\n' < "/sys/block/${device}/queue/scheduler" 2>/dev/null || echo "none"
     else
         echo "unknown"
     fi
@@ -152,7 +168,7 @@ detect_available_schedulers() {
 
 # Detect TRIM/discard support
 detect_trim_support() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local mount_point="/sys/block/${device}/device/mounts"
     
     # Check mount options
@@ -161,7 +177,7 @@ detect_trim_support() {
         mounts=$(cat "$mount_point" 2>/dev/null)
         if [[ -n "$mounts" ]]; then
             for mount in $mounts; do
-                if mount | grep -q "^${mount} " && grep -q "discard" "<(mount | grep "^${mount} ")"; then
+                if mount | grep -q "^${mount} " && grep -q "discard" < <(mount | grep "^${mount} "); then
                     echo "enabled"
                     return 0
                 fi
@@ -211,7 +227,7 @@ detect_all() {
     local sata_count=0
     local hdd_count=0
     
-    for device in $(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme'); do
+    for device in $(list_block_devices); do
         local type
         type=$(detect_storage_type "$device")
         case "$type" in

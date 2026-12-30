@@ -1,13 +1,8 @@
 #!/bin/bash
 # ASL - Service Management Functions
 # Handles llama.cpp systemd integration and service management
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
 # Service configuration
 LLAMA_CPP_SERVICE_NAME="asl-llama-cpp"
@@ -17,7 +12,7 @@ LLAMA_CPP_DATA_DIR="${HOME}/.local/share/llama-cpp/models"
 LLAMA_CPP_CONFIG_FILE="${LLAMA_CPP_CONFIG_DIR}/config.json"
 
 # Service variables
-SERVICE_ENABLED=false
+: "${SERVICE_ENABLED:=false}"
 SERVICE_RUNNING=false
 
 # Initialize service directories

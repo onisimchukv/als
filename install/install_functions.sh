@@ -1,13 +1,8 @@
 #!/bin/bash
 # ASL - Installation Functions
 # Handles core package installation and system setup
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
 # Installation tracking
 INSTALL_START_TIME=""
