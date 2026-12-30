@@ -53,6 +53,7 @@ asl.conf.bak
 htmlcov/
 .pytest_cache/
 .tox/
+test-results.txt
 
 # Distribution / packaging
 *.egg-info/
