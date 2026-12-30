@@ -374,7 +374,7 @@ If you cannot resolve an issue using this guide:
 
 3. **View the full log file:**
    ```bash
-   cat ~/.asl/logs/asl.log
+   cat ~/.local/state/asl/asl.log
    ```
 
 4. **Check the ASL version:**

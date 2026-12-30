@@ -264,7 +264,8 @@ backup_secrets() {
     timestamp=$(date +%Y%m%d_%H%M%S)
     
     if [ -z "$backup_dir" ]; then
-        backup_dir="${HOME}/.asl/backups"
+        # BACKUP_DIR is provided by asl.sh (single source of truth for paths)
+        backup_dir="${BACKUP_DIR}"
     fi
     
     mkdir -p "$backup_dir"

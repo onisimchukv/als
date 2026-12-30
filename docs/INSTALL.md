@@ -52,7 +52,7 @@ This installs only the essential packages without AI/ML libraries or agent frame
 
 ```bash
 cd ~/projects
-git clone https://github.com/yourusername/asl.git
+git clone https://github.com/onisimchukv/asl.git
 cd asl
 ```
 
@@ -83,7 +83,7 @@ This validates your environment and creates necessary directories.
 ./asl.sh secrets init
 ```
 
-This creates an encrypted secrets directory at `~/.asl/secrets/`.
+This creates an encrypted secrets directory at `~/.local/share/asl/secrets/`.
 
 ### Step 5: Set Up llama.cpp Service (Optional)
 
@@ -253,7 +253,7 @@ export ASL_VERBOSE=true
 
 ## Security Considerations
 
-- Secrets are encrypted and stored in `~/.asl/secrets/`
+- Secrets are encrypted and stored in `~/.local/share/asl/secrets/`
 - Use strong encryption keys for secrets
 - Regularly rotate API keys and credentials
 - Keep ASL updated to the latest version

@@ -166,18 +166,29 @@ INSTALL_AGENTS=false
 
 # Python Environment
 PYTHON_VERSION="3.11"
-VIRTUAL_ENV_DIR="${HOME}/.asl/env"
+VIRTUAL_ENV_DIR="${HOME}/.local/share/asl/env"
 
 # Llama.cpp Service
 LLAMA_CPP_ENABLED=true
-LLAMA_CPP_MODEL_PATH="${HOME}/.asl/models"
+LLAMA_CPP_MODEL_PATH="${HOME}/.local/share/asl/models"
 LLAMA_CPP_PORT=8080
 LLAMA_CPP_WORKERS=2
 
 # Secrets
-SECRETS_DIR="${HOME}/.asl/secrets"
+SECRETS_DIR="${HOME}/.local/share/asl/secrets"
 SECRETS_ENCRYPTION="age"
 ```
+
+ASL follows the [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html); each location can be redirected by setting the corresponding `XDG_*` environment variable:
+
+| Purpose                        | Default location              |
+|--------------------------------|-------------------------------|
+| Configuration (`asl.conf`)     | `~/.config/asl/`              |
+| State, logs, backups           | `~/.local/state/asl/`         |
+| Data (env, models, secrets)    | `~/.local/share/asl/`         |
+| Cache                          | `~/.cache/asl/`               |
+
+Data from the legacy `~/.asl` layout is migrated automatically when you run `--install` or the secrets commands.
 
 ## 🧪 Testing
 
