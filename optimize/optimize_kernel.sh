@@ -14,7 +14,8 @@ source "${SCRIPT_DIR}/../shared/common_functions.sh"
 log_optimization() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
     echo "[$timestamp] [OPTIMIZE] [$level] $message" | tee -a "${LOG_FILE:-/var/log/asl.log}"
 }
 
@@ -168,7 +169,7 @@ apply_cpu_optimizations() {
 
 # Detect and apply appropriate kernel parameters
 apply_kernel_parameters() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local storage_type
     storage_type=$(detect_storage_type "$device")
     
@@ -196,7 +197,7 @@ run_kernel_optimization() {
     
     # Detect storage type and apply appropriate kernel parameters
     local device
-    device=$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)
+    device=$(list_block_devices | head -1)
     
     if [[ -n "$device" ]]; then
         apply_kernel_parameters "$device"
@@ -234,7 +235,8 @@ show_kernel_parameters() {
 # Show kernel optimization status
 show_kernel_optimization_status() {
     # Source optimize_functions.sh for log_optimization
-    local SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local SCRIPT_DIR
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     source "${SCRIPT_DIR}/optimize_functions.sh"
     
     log_optimization "INFO" "Kernel optimization status:"

@@ -1,13 +1,8 @@
 #!/bin/bash
 # ASL - GPU/CUDA Setup Functions
 # Handles GPU detection and CUDA setup
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
 # GPU detection variables
 GPU_AVAILABLE=false
@@ -33,7 +28,8 @@ detect_gpu() {
         # Check CUDA version
         if command -v nvcc &>/dev/null; then
             CUDA_AVAILABLE=true
-            local cuda_version=$(nvcc --version | grep "release" | awk '{print $3}')
+            local cuda_version
+            cuda_version="$(nvcc --version | grep "release" | awk '{print $3}')"
             log_setup "INFO" "CUDA version: $cuda_version"
         fi
         
@@ -68,7 +64,8 @@ check_cuda() {
     if [ "$GPU_AVAILABLE" = true ]; then
         if command -v nvcc &>/dev/null; then
             CUDA_AVAILABLE=true
-            local cuda_version=$(nvcc --version | grep "release" | awk '{print $3}')
+            local cuda_version
+            cuda_version="$(nvcc --version | grep "release" | awk '{print $3}')"
             log_setup "INFO" "CUDA available: version $cuda_version"
             return 0
         else
@@ -163,8 +160,11 @@ configure_gpu_env() {
         echo "PATH=/usr/local/bin:/usr/bin:/bin" >> /etc/environment
     fi
     
-    # Add CUDA paths
+    # Add CUDA paths (single quotes are intentional: $PATH/$LD_LIBRARY_PATH
+    # must be written literally to /etc/environment and expanded at login)
+    # shellcheck disable=SC2016
     echo 'export PATH="/usr/local/cuda/bin:$PATH"' >> /etc/environment
+    # shellcheck disable=SC2016
     echo 'export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"' >> /etc/environment
     
     # Add to .bashrc

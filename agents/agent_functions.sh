@@ -1,13 +1,8 @@
 #!/bin/bash
 # ASL - Agent Framework Installation Functions
 # Handles installation of agent frameworks like AutoGen, LangChain, etc.
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
 # Agent framework configuration
 AGENT_FRAMEWORKS=(

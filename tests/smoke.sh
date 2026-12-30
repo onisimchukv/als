@@ -24,10 +24,12 @@ RESULTS_FILE="$ROOT_DIR/test-results.txt"
 
 # Initialize
 init_tests() {
-    echo "ASL Smoke Test Results" > "$RESULTS_FILE"
-    echo "======================" >> "$RESULTS_FILE"
-    echo "Date: $(date)" >> "$RESULTS_FILE"
-    echo "" >> "$RESULTS_FILE"
+    {
+        echo "ASL Smoke Test Results"
+        echo "======================"
+        echo "Date: $(date)"
+        echo ""
+    } > "$RESULTS_FILE"
 }
 
 # Report function

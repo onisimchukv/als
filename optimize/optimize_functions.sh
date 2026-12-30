@@ -8,19 +8,22 @@ set -euo pipefail
 # Source parent directory for shared functions
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../shared/common_functions.sh"
+source "${SCRIPT_DIR}/optimize_hardware_detect.sh"
 
 # Logging functions
 log_optimization() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
     echo "[$timestamp] [OPTIMIZE] [$level] $message" | tee -a "${LOG_FILE:-/var/log/asl.log}"
 }
 
 # Create backup of current settings
 create_backup() {
     local backup_dir="${1:-/root/.asl/optimization-backups}"
-    local timestamp=$(date '+%Y%m%d_%H%M%S')
+    local timestamp
+    timestamp="$(date '+%Y%m%d_%H%M%S')"
     local backup_path="${backup_dir}/backup_${timestamp}"
     
     log_optimization "INFO" "Creating backup at $backup_path..."
@@ -36,7 +39,7 @@ create_backup() {
     mount > "${backup_path}/mounts.txt" 2>/dev/null || true
     
     # Backup I/O schedulers
-    for device in $(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme'); do
+    for device in $(list_block_devices); do
         if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
             cat "/sys/block/${device}/queue/scheduler" > "${backup_path}/${device}_scheduler.txt" 2>/dev/null || true
         fi
@@ -93,7 +96,7 @@ check_optimization_support() {
             ;;
         scheduler)
             local device
-            device=$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)
+            device=$(list_block_devices | head -1)
             if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
                 echo "supported"
             else
@@ -102,7 +105,7 @@ check_optimization_support() {
             ;;
         queue_depth)
             local device
-            device=$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)
+            device=$(list_block_devices | head -1)
             if [[ -f "/sys/block/${device}/queue/nr_requests" ]]; then
                 echo "supported"
             else
@@ -149,10 +152,10 @@ validate_optimization_params() {
         scheduler)
             # Validate scheduler name
             local device
-            device=$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)
+            device=$(list_block_devices | head -1)
             if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
                 local available
-                available=$(cat "/sys/block/${device}/queue/scheduler" 2>/dev/null | tr -d '():' | tr ' ' '\n' | grep -v '^>' | grep -v '^$')
+                available="$(tr -d '():' < "/sys/block/${device}/queue/scheduler" 2>/dev/null | tr ' ' '\n' | grep -v '^>' | grep -v '^$')"
                 
                 if echo "$available" | grep -q "^${params}$"; then
                     echo "valid"
@@ -190,8 +193,8 @@ log_optimization_result() {
     local optimization="$1"
     local result="$2"
     local device="${3:-unknown}"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
-    
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
     local message
     case "$result" in
         success)
@@ -232,10 +235,10 @@ safe_set_param() {
 
 # Get available schedulers
 get_available_schedulers() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     
     if [[ -f "/sys/block/${device}/queue/scheduler" ]]; then
-        cat "/sys/block/${device}/queue/scheduler" 2>/dev/null | tr -d '():' | tr ' ' '\n' | grep -v '^>' | grep -v '^$' || echo "none"
+        tr -d '():' < "/sys/block/${device}/queue/scheduler" 2>/dev/null | tr ' ' '\n' | grep -v '^>' | grep -v '^$' || echo "none"
     else
         echo "none"
     fi

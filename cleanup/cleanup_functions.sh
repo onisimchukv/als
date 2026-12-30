@@ -1,16 +1,11 @@
 #!/bin/bash
 # ASL - Cleanup Functions
 # Handles cleanup of unused resources, containers, caches, etc.
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
+# DRY_RUN is provided by asl.sh.
 
 # Cleanup configuration
-DRY_RUN=false
 CLEAN_PIP_CACHE=false
 CLEAN_DOCKER_CACHE=false
 CLEAN_DOCKER_IMAGES=false
@@ -166,9 +161,12 @@ cleanup_unused_packages() {
     log_setup "INFO" "Cleaning unused packages..."
     print_progress "Cleaning unused packages"
     
-    # Check if we're on Debian/Ubuntu
-    local distro
-    distro=$(detect_distro)
+    # Check if we're on Debian/Ubuntu (DISTRO is set by detect_distro in asl.sh)
+    local distro="${DISTRO:-}"
+    if [ -z "$distro" ]; then
+        detect_distro
+        distro="$DISTRO"
+    fi
     
     case "$distro" in
         ubuntu|debian)
@@ -192,6 +190,8 @@ cleanup_unused_packages() {
                 log_setup "INFO" "[DRY-RUN] Would run pacman -Rs"
                 return 0
             fi
+            # Intentional word splitting: pacman -Qtdq lists one orphan per line
+            # shellcheck disable=SC2046
             sudo pacman -Rs $(pacman -Qtdq) &>/dev/null || true
             print_success "Unused packages cleaned"
             ;;

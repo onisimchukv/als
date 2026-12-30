@@ -1,13 +1,8 @@
 #!/bin/bash
 # ASL - Docker Configuration Functions
 # Handles Docker setup and configuration
-
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
 # Docker configuration variables
 DOCKER_ENABLED=false

@@ -14,7 +14,8 @@ source "${SCRIPT_DIR}/../shared/common_functions.sh"
 log_optimization() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local timestamp
+    timestamp="$(date '+%Y-%m-%d %H:%M:%S')"
     echo "[$timestamp] [OPTIMIZE] [$level] $message" | tee -a "${LOG_FILE:-/var/log/asl.log}"
 }
 
@@ -72,7 +73,7 @@ enable_trim_support() {
 
 # Tune I/O scheduler based on storage type
 tune_io_scheduler() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local scheduler="${2:-mq-deadline}"
     
     log_optimization "INFO" "Tuning I/O scheduler for $device to $scheduler..."
@@ -100,7 +101,7 @@ tune_io_scheduler() {
 
 # Tune queue depth
 tune_queue_depth() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local depth="${2:-1024}"
     
     log_optimization "INFO" "Tuning queue depth for $device to $depth..."
@@ -120,7 +121,7 @@ tune_queue_depth() {
 
 # Tune read ahead
 tune_read_ahead() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local ahead="${2:-256}"
     
     log_optimization "INFO" "Tuning read ahead for $device to ${ahead}KB..."
@@ -140,7 +141,7 @@ tune_read_ahead() {
 
 # Optimize filesystem based on storage type
 optimize_filesystem() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local storage_type
     storage_type=$(detect_storage_type "$device")
     
@@ -226,7 +227,7 @@ optimize_mount_options() {
 
 # Defragment filesystem (only for HDDs)
 defragment_filesystem() {
-    local device="${1:-$(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | head -1)}"
+    local device="${1:-$(list_block_devices | head -1)}"
     local storage_type
     storage_type=$(detect_storage_type "$device")
     
@@ -269,7 +270,7 @@ run_filesystem_optimization() {
     log_optimization "INFO" "Starting filesystem optimization..."
     
     # Detect all storage devices and optimize each
-    for device in $(ls /sys/block 2>/dev/null | grep -E '^sd|^nvme' | sort); do
+    for device in $(list_block_devices | sort); do
         log_optimization "INFO" "Optimizing device: $device"
         optimize_filesystem "$device"
     done
@@ -286,7 +287,8 @@ run_filesystem_optimization() {
 # Show filesystem optimization status
 show_filesystem_optimization_status() {
     # Source optimize_functions.sh for get_optimization_status
-    local SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local SCRIPT_DIR
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     source "${SCRIPT_DIR}/optimize_functions.sh"
     
     log_optimization "INFO" "Filesystem optimization status:"

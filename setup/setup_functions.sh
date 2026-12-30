@@ -1,21 +1,10 @@
 #!/bin/bash
 # ASL - Setup Functions
 # Handles initialization, validation, and helper functions
-
-set -euo pipefail
-
-# Source parent script
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-
-# Initialize configuration
-ASL_DIR="${SCRIPT_DIR}"
-DEFAULT_CONFIG="${ASL_DIR}/asl.conf"
-BACKUP_DIR="${ASL_DIR}/backups"
-LOG_FILE="${ASL_DIR}/asl.log"
-SECRETS_DIR="${HOME}/.asl/secrets"
-HOOKS_DIR="${ASL_DIR}/hooks"
-CONFIG_DIR="${HOME}/.config/asl"
+#
+# Library module: sourced by asl.sh. Do not execute directly.
+# Globals (ASL_DIR, DEFAULT_CONFIG, BACKUP_DIR, LOG_FILE, SECRETS_DIR,
+# HOOKS_DIR, CONFIG_DIR, log, print_*) are provided by asl.sh.
 
 # Logging wrapper with setup-specific context
 log_setup() {
@@ -45,14 +34,20 @@ log_setup() {
 validate_environment() {
     local errors=()
     
-    # Check disk space (minimum 2GB for basic setup)
-    local available_space=$(df -BG "${ASL_DIR}" | awk 'NR==2 {print $4}' | tr -d 'G')
-    if (( $(echo "$available_space < 2" | bc -l) )); then
-        errors+=("Insufficient disk space: ${available_space}GB available (minimum 2GB required)")
+    # Check disk space (minimum 2GB for basic setup; requires bc if present)
+    if command -v bc &> /dev/null; then
+        local available_space
+        available_space="$(df -BG "${ASL_DIR}" | awk 'NR==2 {print $4}' | tr -d 'G')"
+        if (( $(echo "$available_space < 2" | bc -l) )); then
+            errors+=("Insufficient disk space: ${available_space}GB available (minimum 2GB required)")
+        fi
+    else
+        log_setup "WARN" "bc not found, skipping disk space check"
     fi
     
     # Check memory (minimum 2GB RAM)
-    local mem_available=$(free -g | awk '/^Mem:/ {print $7}')
+    local mem_available
+    mem_available="$(free -g | awk '/^Mem:/ {print $7}')"
     if [ -n "$mem_available" ] && (( mem_available < 2 )); then
         errors+=("Insufficient memory: ${mem_available}GB available (minimum 2GB recommended)")
     fi
@@ -198,7 +193,8 @@ validate_config() {
 
 # Backup current configuration
 backup_current_config() {
-    local backup_file="${BACKUP_DIR}/asl.conf.$(date +%Y%m%d_%H%M%S).bak"
+    local backup_file
+    backup_file="${BACKUP_DIR}/asl.conf.$(date +%Y%m%d_%H%M%S).bak"
     
     if [ -f "$DEFAULT_CONFIG" ]; then
         cp "$DEFAULT_CONFIG" "$backup_file"
@@ -208,7 +204,8 @@ backup_current_config() {
     
     # Backup secrets if they exist
     if [ -d "$SECRETS_DIR" ] && [ "$(ls -A "$SECRETS_DIR" 2>/dev/null)" ]; then
-        local secrets_backup="${BACKUP_DIR}/secrets.$(date +%Y%m%d_%H%M%S).tar.gz"
+        local secrets_backup
+        secrets_backup="${BACKUP_DIR}/secrets.$(date +%Y%m%d_%H%M%S).tar.gz"
         tar -czf "$secrets_backup" -C "${HOME}" ".asl/secrets" 2>/dev/null || true
         log_setup "INFO" "Secrets backed up to $secrets_backup"
     fi
@@ -221,11 +218,13 @@ check_compatibility() {
     local compatibility_issues=()
     
     # Check kernel version (minimum 5.4 for GPU support)
-    local kernel_version=$(uname -r | cut -d'-' -f1)
-    local kernel_major=$(echo "$kernel_version" | cut -d'.' -f1)
-    local kernel_minor=$(echo "$kernel_version" | cut -d'.' -f2)
-    
-    if [ "$kernel_major" -lt 5 ] || ([ "$kernel_major" -eq 5 ] && [ "$kernel_minor" -lt 4 ]); then
+    local kernel_version
+    kernel_version="$(uname -r | cut -d'-' -f1)"
+    local kernel_major
+    kernel_major="$(echo "$kernel_version" | cut -d'.' -f1)"
+    local kernel_minor
+    kernel_minor="$(echo "$kernel_version" | cut -d'.' -f2)"
+    if [ "$kernel_major" -lt 5 ] || { [ "$kernel_major" -eq 5 ] && [ "$kernel_minor" -lt 4 ]; }; then
         compatibility_issues+=("Kernel version $kernel_version may have limited GPU support (minimum 5.4 recommended)")
     fi
     
@@ -264,7 +263,8 @@ pre_install_cleanup() {
     
     # Remove stale ASL backups
     if [ -d "$BACKUP_DIR" ]; then
-        local stale_backups=$(find "$BACKUP_DIR" -name "*.bak" -mtime +30 2>/dev/null | wc -l)
+        local stale_backups
+        stale_backups="$(find "$BACKUP_DIR" -name "*.bak" -mtime +30 2>/dev/null | wc -l)"
         if [ "$stale_backups" -gt 0 ]; then
             rm -f "$BACKUP_DIR"/*.{bak,tar.gz} 2>/dev/null || true
             log_setup "INFO" "Removed $stale_backups stale backup files"
@@ -273,7 +273,8 @@ pre_install_cleanup() {
     
     # Clean up old logs
     if [ -f "$LOG_FILE" ]; then
-        local log_size=$(du -h "$LOG_FILE" | cut -f1)
+        local log_size
+        log_size="$(du -h "$LOG_FILE" | cut -f1)"
         if [ "${log_size: -1}" = "G" ] || [ "${log_size: -1}" = "M" ] && (( $(echo "$log_size > 100" | bc -l) )); then
             mv "$LOG_FILE" "${LOG_FILE}.$(date +%Y%m%d_%H%M%S)"
             log_setup "INFO" "Rotated log file"
@@ -285,7 +286,8 @@ pre_install_cleanup() {
 
 # Generate installation report
 generate_report() {
-    local report_file="${BACKUP_DIR}/installation_report.$(date +%Y%m%d_%H%M%S).txt"
+    local report_file
+    report_file="${BACKUP_DIR}/installation_report.$(date +%Y%m%d_%H%M%S).txt"
     
     cat > "$report_file" << EOF
 ASL Installation Report

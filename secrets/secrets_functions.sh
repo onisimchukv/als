@@ -1,16 +1,11 @@
 #!/bin/bash
 # ASL - Secrets Management Functions
 # Handles secrets encryption, storage, and rotation
+#
+# Library module: sourced by asl.sh. Do not execute directly.
 
-set -euo pipefail
-
-# Source parent scripts
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/asl.sh"
-source "${SCRIPT_DIR}/setup/setup_functions.sh"
-
-# Secrets directory
-SECRETS_DIR="${HOME}/.asl/secrets"
+# Secrets directory (SECRETS_DIR is a global provided by asl.sh)
+# shellcheck disable=SC2153
 MASTER_KEY_FILE="${SECRETS_DIR}/master.key"
 LAST_ROTATION_FILE="${SECRETS_DIR}/last_rotation.txt"
 
@@ -44,7 +39,7 @@ generate_master_key() {
     chmod 600 "$MASTER_KEY_FILE"
     
     # Record rotation timestamp
-    echo "$(date +%s)" > "$LAST_ROTATION_FILE"
+    date +%s > "$LAST_ROTATION_FILE"
     
     log_setup "INFO" "Master key generated securely"
     print_success "Master key generated"
@@ -185,73 +180,78 @@ delete_secret() {
 }
 
 # Rotate secrets
+# Two-phase rotation: all secrets are decrypted with the current key first,
+# then the master key is regenerated, then everything is re-encrypted.
+# (The previous one-by-one approach corrupted secrets: regenerating the key
+# mid-loop made the remaining ciphertexts undecryptable.)
 rotate_secrets() {
-    log_setup "INFO" "Starting secrets rotation..."
-    print_progress "Rotating all secrets"
-    
     local secrets_dir="$1"
     local dry_run="${2:-false}"
-    
+
     if [ -z "$secrets_dir" ]; then
         secrets_dir="$SECRETS_DIR"
     fi
-    
+
     if [ ! -d "$secrets_dir" ]; then
         log_setup "ERROR" "Secrets directory '${secrets_dir}' not found"
         return 1
     fi
-    
-    local rotated_count=0
-    local errors=0
-    
-    # Find all encrypted files
+
+    local encrypted_file name decrypted
+    local -a names=() decrypted_values=()
+
+    # Phase 1: decrypt everything with the current key
     for encrypted_file in "${secrets_dir}"/*.enc; do
-        if [ -f "$encrypted_file" ]; then
-            local name
-            name=$(basename "$encrypted_file" .enc)
-            
-            log_setup "INFO" "Rotating secret: ${name}"
-            
-            if [ "$dry_run" = true ]; then
-                log_setup "INFO" "[DRY RUN] Would rotate: ${name}"
-                ((rotated_count++))
-            else
-                # Generate new master key
-                generate_master_key
-                
-                # Decrypt old secret with old key
-                local encrypted
-                encrypted=$(cat "$encrypted_file")
-                
-                # For now, we keep the same key, but in production you'd need
-                # a key management system to handle key rotation properly
-                local decrypted
-                decrypted=$(decrypt_secret "$encrypted")
-                
-                # Re-encrypt with new key
-                local new_encrypted
-                new_encrypted=$(encrypt_secret "$decrypted")
-                
-                # Replace the encrypted file
-                echo "$new_encrypted" > "$encrypted_file"
-                chmod 600 "$encrypted_file"
-                
-                log_setup "INFO" "Rotated: ${name}"
-                ((rotated_count++))
-            fi
+        [ -f "$encrypted_file" ] || continue
+        name="$(basename "$encrypted_file" .enc)"
+
+        if [ "$dry_run" = true ]; then
+            log_setup "INFO" "[DRY RUN] Would rotate: ${name}"
+            continue
         fi
+
+        if ! decrypted="$(decrypt_secret "$(cat "$encrypted_file")")"; then
+            log_setup "ERROR" "Failed to decrypt secret '${name}' with current key; aborting rotation"
+            return 1
+        fi
+
+        names+=("$name")
+        decrypted_values+=("$decrypted")
     done
-    
-    # Update rotation timestamp
-    echo "$(date +%s)" > "$LAST_ROTATION_FILE"
-    
-    if [ $errors -eq 0 ]; then
-        print_success "Secrets rotation completed: ${rotated_count} secrets processed"
+
+    if [ "$dry_run" = true ]; then
+        print_success "Secrets rotation dry run complete"
         return 0
-    else
-        log_setup "ERROR" "Secrets rotation completed with ${errors} errors"
-        return 1
     fi
+
+    if [ ${#names[@]} -eq 0 ]; then
+        log_setup "INFO" "No secrets to rotate"
+        return 0
+    fi
+
+    # Phase 2: generate the new master key
+    generate_master_key
+
+    # Phase 3: re-encrypt every secret with the new key
+    local i
+    for ((i = 0; i < ${#names[@]}; i++)); do
+        name="${names[$i]}"
+        encrypted_file="${secrets_dir}/${name}.enc"
+
+        local new_encrypted
+        new_encrypted="$(encrypt_secret "${decrypted_values[$i]}")"
+
+        echo "$new_encrypted" > "$encrypted_file"
+        chmod 600 "$encrypted_file"
+
+        log_setup "INFO" "Rotated: ${name}"
+    done
+
+    # Update rotation timestamp
+    date +%s > "$LAST_ROTATION_FILE"
+
+    print_success "Secrets rotation completed: ${#names[@]} secrets processed"
+    return 0
 }
 
 # Backup secrets
