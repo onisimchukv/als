@@ -49,12 +49,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ASL_DIR="${SCRIPT_DIR}"
 VERSION="1.1.0"
 
-DEFAULT_CONFIG="${HOME}/.config/asl/asl.conf"
-CONFIG_DIR="${HOME}/.config/asl"
-STATE_DIR="${HOME}/.local/state/asl"
+# XDG base directories (XDG Base Directory Specification, $HOME fallbacks).
+# Users may override any of these in their environment.
+XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+XDG_STATE_HOME="${XDG_STATE_HOME:-${HOME}/.local/state}"
+XDG_DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+XDG_CACHE_HOME="${XDG_CACHE_HOME:-${HOME}/.cache}"
+
+CONFIG_DIR="${XDG_CONFIG_HOME}/asl"
+DEFAULT_CONFIG="${CONFIG_DIR}/asl.conf"
+STATE_DIR="${XDG_STATE_HOME}/asl"
+DATA_DIR="${XDG_DATA_HOME}/asl"
 BACKUP_DIR="${STATE_DIR}/backups"
 LOG_FILE="${STATE_DIR}/asl.log"
-SECRETS_DIR="${HOME}/.asl/secrets"
+SECRETS_DIR="${DATA_DIR}/secrets"
+LEGACY_ASL_DIR="${HOME}/.asl"
 HOOKS_DIR="${ASL_DIR}/hooks"
 LOG_LEVEL="INFO"
 DRY_RUN=false
@@ -550,6 +559,8 @@ run_installation() {
         else
             echo "[DRY-RUN] Would skip security tools (INSTALL_SECURITY_TOOLS=false)"
         fi
+        maybe_migrate_legacy_state
+        echo "[DRY-RUN] Would run pre-install and post-install hooks (if present in ${HOOKS_DIR})"
         echo ""
         echo -e "${GREEN}✓ Dry-run preview complete${NC}"
         echo -e "${GREEN}✓ No changes were made${NC}"
@@ -561,11 +572,17 @@ run_installation() {
 
     require_root "--install"
     log "INFO" "Starting ASL installation..."
+    maybe_migrate_legacy_state
     check_requirements || die "Requirement check failed"
     detect_distro
     validate_environment || print_warning "Environment validation reported issues (continuing)"
     create_directories
     init_hooks
+
+    if ! run_hooks "pre-install"; then
+        print_error "Pre-install hook failed; aborting installation"
+        return 1
+    fi
 
     [ -f "$DEFAULT_CONFIG" ] || create_config
     backup_config
@@ -611,6 +628,10 @@ run_installation() {
         log "INFO" "Skipping hardware optimization (set INSTALL_OPT=true in config to enable)"
     fi
 
+    if ! run_hooks "post-install"; then
+        print_warning "Post-install hook failed (the installation itself completed)"
+    fi
+
     generate_report
 
     local end_time duration
@@ -652,12 +673,15 @@ run_service() {
 run_secrets() {
     case "$SECRETS_ACTION" in
         rotate)
+            maybe_migrate_legacy_state
             if [ "$DRY_RUN" = true ]; then
                 echo "[DRY-RUN] Would rotate all secrets in ${SECRETS_DIR}"
                 echo "[DRY-RUN] No changes were made"
                 return 0
             fi
-            [ -d "$SECRETS_DIR" ] || init_secrets
+            # Gate on the master key, not just the directory: a migrated
+            # (empty) secrets dir still needs key initialization.
+            [ -f "$MASTER_KEY_FILE" ] || init_secrets
             rotate_secrets "$SECRETS_DIR" false
             ;;
         list)
@@ -668,6 +692,7 @@ run_secrets() {
             list_secrets
             ;;
         backup)
+            maybe_migrate_legacy_state
             if [ "$DRY_RUN" = true ]; then
                 echo "[DRY-RUN] Would back up secrets from ${SECRETS_DIR}"
                 return 0
@@ -679,6 +704,7 @@ run_secrets() {
             backup_secrets ""
             ;;
         restore)
+            maybe_migrate_legacy_state
             if [ "$DRY_RUN" = true ]; then
                 echo "[DRY-RUN] Would restore secrets from the latest backup"
                 return 0
@@ -686,14 +712,14 @@ run_secrets() {
             local latest_backup
             latest_backup=""
             local candidate
-            for candidate in "${HOME}/.asl/backups"/secrets_*.tar.gz; do
+            for candidate in "${BACKUP_DIR}"/secrets_*.tar.gz; do
                 [ -e "$candidate" ] || continue
                 if [ -z "$latest_backup" ] || [ "$candidate" -nt "$latest_backup" ]; then
                     latest_backup="$candidate"
                 fi
             done
             if [ -z "$latest_backup" ]; then
-                print_error "No secrets backup found in ${HOME}/.asl/backups"
+                print_error "No secrets backup found in ${BACKUP_DIR}"
                 return 1
             fi
             restore_secrets "$latest_backup"
@@ -744,10 +770,14 @@ show_installation_status() {
             echo "  ${cmd}: not found"
         fi
     done
-    if [ -d "${HOME}/.asl" ]; then
-        echo "  ~/.asl:    present"
-    else
-        echo "  ~/.asl:    not present"
+    local dir
+    for dir in "$CONFIG_DIR" "$STATE_DIR" "$DATA_DIR"; do
+        if [ -d "$dir" ]; then
+            echo "  ${dir}: present"
+        fi
+    done
+    if [ -d "$LEGACY_ASL_DIR" ]; then
+        echo "  ${LEGACY_ASL_DIR}: legacy data present (migrates on install/secrets use)"
     fi
     if [ -d "$SECRETS_DIR" ]; then
         local secret_count
@@ -775,7 +805,9 @@ show_installation_status() {
 run_uninstall() {
     if [ "$DRY_RUN" = true ]; then
         echo "[DRY-RUN] Would stop/disable and remove the ${LLAMA_CPP_SERVICE_NAME} systemd service"
-        echo "[DRY-RUN] Would remove ${HOME}/.asl (env, models, secrets)"
+        echo "[DRY-RUN] Would remove ${DATA_DIR} (env, models, secrets) and ${BACKUP_DIR}"
+        [ -d "$LEGACY_ASL_DIR" ] && echo "[DRY-RUN] Would remove legacy ${LEGACY_ASL_DIR}"
+        echo "[DRY-RUN] Would keep ${CONFIG_DIR} (edit or remove it manually)"
         echo "[DRY-RUN] No changes were made"
         return 0
     fi
@@ -805,16 +837,25 @@ run_uninstall() {
     fi
 
     # Remove ASL user data (with a second confirmation)
-    if [ -d "${HOME}/.asl" ]; then
-        read -r -p "  Also remove ${HOME}/.asl (environments, models, secrets)? (y/N): " -n 1 -r reply
+    local data_dirs=()
+    [ -d "$DATA_DIR" ] && data_dirs+=("$DATA_DIR")
+    [ -d "$BACKUP_DIR" ] && data_dirs+=("$BACKUP_DIR")
+    [ -d "$LEGACY_ASL_DIR" ] && data_dirs+=("$LEGACY_ASL_DIR")
+
+    if [ "${#data_dirs[@]}" -gt 0 ]; then
+        read -r -p "  Also remove ASL data (${data_dirs[*]})? (y/N): " -n 1 -r reply
         echo ""
         if [[ "$reply" =~ ^[Yy]$ ]]; then
-            rm -rf "${HOME}/.asl"
-            log "INFO" "Removed ${HOME}/.asl"
+            local d
+            for d in "${data_dirs[@]}"; do
+                rm -rf "$d"
+                log "INFO" "Removed ${d}"
+            done
         else
-            log "INFO" "Kept ${HOME}/.asl"
+            log "INFO" "Kept ASL data (${data_dirs[*]})"
         fi
     fi
+    echo "  Note: configuration kept in ${CONFIG_DIR}; remove it manually if desired."
 
     echo ""
     print_success "Uninstall complete. System packages were NOT removed."
@@ -826,6 +867,59 @@ run_uninstall() {
 # ---------------------------------------------------------------------------
 ensure_dirs() {
     mkdir -p "$STATE_DIR" "$BACKUP_DIR"
+    chmod 700 "$BACKUP_DIR" 2>/dev/null || true
+}
+
+# Migrate data from the legacy ~/.asl layout to the XDG directories.
+# Each legacy entry (secrets, env, models, backups) is moved to its new
+# location; entries whose target already exists are left in place with a
+# warning. The legacy directory is removed only when it ends up empty.
+migrate_legacy_state() {
+    [ -d "$LEGACY_ASL_DIR" ] || return 0
+
+    local entry src dest
+    for entry in secrets env models backups; do
+        src="${LEGACY_ASL_DIR}/${entry}"
+        [ -e "$src" ] || continue
+        case "$entry" in
+            secrets) dest="${DATA_DIR}/secrets" ;;
+            env)     dest="${DATA_DIR}/env" ;;
+            models)  dest="${DATA_DIR}/models" ;;
+            backups) dest="${BACKUP_DIR}" ;;
+        esac
+        if [ -e "$dest" ]; then
+            # ensure_dirs may have created an empty target already; replace
+            # it, but never touch a target that holds data.
+            if [ -d "$dest" ] \
+                && [ -z "$(find "$dest" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ] \
+                && rmdir "$dest" 2>/dev/null; then
+                : # empty target replaced
+            else
+                print_warning "Legacy ${src} not migrated: ${dest} already exists and is not empty"
+                continue
+            fi
+        fi
+        mkdir -p "$(dirname "$dest")"
+        if mv "$src" "$dest" 2>/dev/null; then
+            log "INFO" "Migrated legacy ${src} -> ${dest}"
+        else
+            print_warning "Failed to migrate ${src}; leaving it in place"
+        fi
+    done
+
+    if rmdir "$LEGACY_ASL_DIR" 2>/dev/null; then
+        log "INFO" "Removed empty legacy directory ${LEGACY_ASL_DIR}"
+    fi
+}
+
+# Migration entry point for stateful commands: previews under --dry-run.
+maybe_migrate_legacy_state() {
+    [ -d "$LEGACY_ASL_DIR" ] || return 0
+    if [ "$DRY_RUN" = true ]; then
+        echo "[DRY-RUN] Would migrate legacy ${LEGACY_ASL_DIR} to XDG directories"
+        return 0
+    fi
+    migrate_legacy_state
 }
 
 main() {

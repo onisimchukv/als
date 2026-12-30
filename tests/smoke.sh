@@ -228,6 +228,106 @@ test_documentation() {
     fi
 }
 
+# Test 16: Hooks runner (unit test: sources the setup module with stub globals)
+test_hooks_runner() {
+    local tmp rc
+    tmp="$(mktemp -d)"
+    rc=0
+
+    (
+        set -euo pipefail
+
+        # Globals asl.sh normally provides to the module
+        LOG_FILE="${tmp}/test.log"
+        LOG_LEVEL="INFO"
+        DRY_RUN=false
+        HOOKS_DIR="${tmp}/hooks"
+        ASL_DIR="${tmp}"
+        CONFIG_DIR="${tmp}/config"
+        STATE_DIR="${tmp}/state"
+        DATA_DIR="${tmp}/data"
+        mkdir -p "$HOOKS_DIR"
+
+        # Stub for asl.sh's log() — invoked indirectly by the module's
+        # log_setup(), so shellcheck cannot see the call site.
+        # shellcheck disable=SC2317
+        log() { echo "[$1] ${*:2}" >> "$LOG_FILE"; }
+
+        # shellcheck source=/dev/null
+        source "$ROOT_DIR/setup/setup_functions.sh"
+
+        # 1. Missing hook -> skipped with success
+        run_hooks "pre-install" > /dev/null 2>&1 || exit 1
+
+        # 2. Existing hook -> executed, output visible
+        printf '#!/bin/bash\necho hook-ran\n' > "$HOOKS_DIR/pre-install"
+        chmod +x "$HOOKS_DIR/pre-install"
+        out="$(run_hooks "pre-install" 2>&1)" || exit 1
+        echo "$out" | grep -q "hook-ran" || exit 1
+
+        # 3. Failing hook -> its exit code propagates
+        printf '#!/bin/bash\nexit 3\n' > "$HOOKS_DIR/post-install"
+        chmod +x "$HOOKS_DIR/post-install"
+        hook_rc=0
+        run_hooks "post-install" > /dev/null 2>&1 || hook_rc=$?
+        [ "$hook_rc" -eq 3 ] || exit 1
+
+        # 4. DRY_RUN -> preview only, hook not executed
+        DRY_RUN=true
+        printf '#!/bin/bash\necho SHOULD-NOT-RUN\n' > "$HOOKS_DIR/pre-install"
+        chmod +x "$HOOKS_DIR/pre-install"
+        out="$(run_hooks "pre-install" 2>&1)" || exit 1
+        echo "$out" | grep -q "DRY-RUN" || exit 1
+        ! echo "$out" | grep -q "SHOULD-NOT-RUN" || exit 1
+
+        exit 0
+    ) || rc=$?
+
+    rm -rf "$tmp"
+
+    if [ "$rc" -eq 0 ]; then
+        report "pass" "Hooks runner" "Hooks execute, propagate failures, honor dry-run"
+    else
+        report "fail" "Hooks runner" "run_hooks behaved unexpectedly (rc=$rc)"
+    fi
+}
+
+# Test 17: Legacy ~/.asl migration to XDG directories
+test_xdg_migration() {
+    local fakehome rc
+    fakehome="$(mktemp -d)"
+    rc=0
+
+    # Simulate a legacy installation layout. Note: no legacy secrets dir —
+    # an existing (even empty) secrets dir means init_secrets is skipped,
+    # which is correct behavior; this test covers the migration itself.
+    mkdir -p "${fakehome}/.asl/models" "${fakehome}/.asl/backups"
+    echo "model-data" > "${fakehome}/.asl/models/test-model"
+    echo "backup-data" > "${fakehome}/.asl/backups/secrets_20250101_000000.tar.gz"
+
+    env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME \
+        HOME="$fakehome" "$ASL_SCRIPT" --secrets rotate > /dev/null 2>&1 || rc=$?
+
+    local ok=true
+    [ "$rc" -eq 0 ] || ok=false
+    # Legacy data moved to XDG data dir
+    [ -f "${fakehome}/.local/share/asl/models/test-model" ] || ok=false
+    # Legacy backups moved over the empty dir ensure_dirs pre-created
+    [ -f "${fakehome}/.local/state/asl/backups/secrets_20250101_000000.tar.gz" ] || ok=false
+    # Secrets initialized in the new location
+    [ -f "${fakehome}/.local/share/asl/secrets/master.key" ] || ok=false
+    # Legacy directory fully removed
+    [ ! -d "${fakehome}/.asl" ] || ok=false
+
+    rm -rf "$fakehome"
+
+    if [ "$ok" = true ]; then
+        report "pass" "XDG migration" "Legacy ~/.asl data migrated to XDG directories"
+    else
+        report "fail" "XDG migration" "Migration did not produce the expected XDG layout (rc=$rc)"
+    fi
+}
+
 # Print summary
 print_summary() {
     echo ""
@@ -272,6 +372,8 @@ main() {
     test_error_handling
     test_directories
     test_documentation
+    test_hooks_runner
+    test_xdg_migration
     
     print_summary
 }

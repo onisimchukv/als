@@ -55,6 +55,10 @@ htmlcov/
 .tox/
 test-results.txt
 
+# Generated hook scripts (created by init_hooks during installation)
+hooks/pre-install
+hooks/post-install
+
 # Distribution / packaging
 *.egg-info/
 dist/

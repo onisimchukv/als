@@ -125,8 +125,9 @@ if command -v autoGen &> /dev/null; then
     echo "[HOOK] AutoGen already installed"
 fi
 
-# Clean up stale processes
-pkill -f "asl.sh" 2>/dev/null || true
+# NOTE: deliberately no process cleanup here. A pattern like
+# pkill -f "asl.sh" would also match the running installer (this hook is
+# its child process) and kill the installation mid-run.
 
 exit 0
 EOF
@@ -144,8 +145,8 @@ set -euo pipefail
 
 echo "[HOOK] Post-installation steps..."
 
-# Create user configuration
-mkdir -p ~/.config/asl
+# Create user configuration (CONFIG_DIR is exported by the hook runner)
+mkdir -p "${CONFIG_DIR:-${HOME}/.config/asl}"
 
 # Add to PATH
 if [ -d "${ASL_DIR}/bin" ]; then
@@ -162,6 +163,43 @@ EOF
     fi
     
     log_setup "INFO" "Hooks initialized"
+}
+
+# Run a lifecycle hook (pre-install or post-install) if it exists.
+# Usage: run_hooks <phase>
+# Returns: 0 if the hook ran successfully or is absent; the hook's exit
+# code otherwise. Context variables (ASL_DIR, CONFIG_DIR, STATE_DIR,
+# DATA_DIR, LOG_FILE) are exported into the hook's environment.
+run_hooks() {
+    local phase="$1"
+    local hook="${HOOKS_DIR}/${phase}"
+
+    if [ ! -f "$hook" ]; then
+        log_setup "DEBUG" "No ${phase} hook found; skipping"
+        return 0
+    fi
+
+    if [ "$DRY_RUN" = true ]; then
+        echo "[DRY-RUN] Would run hook: ${hook}"
+        return 0
+    fi
+
+    if [ ! -x "$hook" ]; then
+        chmod +x "$hook" 2>/dev/null || true
+    fi
+
+    log_setup "INFO" "Running ${phase} hook..."
+    local rc=0
+    ASL_DIR="$ASL_DIR" CONFIG_DIR="$CONFIG_DIR" STATE_DIR="$STATE_DIR" \
+        DATA_DIR="$DATA_DIR" LOG_FILE="$LOG_FILE" "$hook" || rc=$?
+
+    if [ "$rc" -ne 0 ]; then
+        log_setup "ERROR" "${phase} hook failed with exit code ${rc}"
+        return "$rc"
+    fi
+
+    log_setup "INFO" "${phase} hook completed"
+    return 0
 }
 
 # Validate configuration
